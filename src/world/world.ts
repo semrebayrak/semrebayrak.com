@@ -291,9 +291,12 @@ export class World {
   /** Slow machines get fewer pixels first, then no glow, then half the points. */
   private adapt(dt: number) {
     if (!this.started || this.intro < 1.2 || this.level > 3) return
-    this.slow = this.slow * 0.97 + dt * 0.03
-    if (this.slow < 0.024) return
-    this.slow = 0.012; this.level++
+    // a window in the background is throttled by the browser, which says nothing about the machine
+    if (!document.hasFocus()) { this.slow = 0; return }
+    // only lasting slowness counts, single hitches wash out; 30 steady frames a second (battery saver) cost one step at most
+    this.slow = dt > (this.level ? 0.036 : 0.024) ? this.slow + Math.min(dt, 0.1) : Math.max(0, this.slow - 0.03)
+    if (this.slow < 1.8) return
+    this.slow = 0; this.level++
     if (this.level === 1) this.dpr = Math.max(1, this.dpr * 0.72)
     else if (this.level === 2) { this.bloom.enabled = false; this.dpr = 1 }
     else if (this.level === 3) this.lines.halve()
