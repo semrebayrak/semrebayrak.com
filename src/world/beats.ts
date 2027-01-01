@@ -42,21 +42,28 @@ export const BEATS: Beat[] = [
     cam: { dist: 15.5, az: -0.1, el: 0.1, fov: 44, dAz: 0.3, dDist: -2, look: [0, -0.6, 0] }, text: 'left', size: 0.024 },
   { id: 'altogic', form: 'database', at: [-4, 10, -280], tilt: [0.34, 0, 0.12], spin: 0.1, lo: '#04382f', hi: '#7dfbd6', key: '#d8fff3', rim: '#12d39c',
     cam: { dist: 15, az: 0.1, el: 0.22, fov: 40, dAz: -0.25, dEl: 0.12, dDist: -1.5 }, text: 'right', size: 0.022 },
-  { id: 'projects', form: 'sound', at: [34, 2, -336], tilt: [0, 0, 0], lo: '#6a1c04', hi: '#ff9a55', key: '#ffd0a6', rim: '#ff5a1f',
+  { id: 'crowdpass', form: 'waves', at: [-40, 16, -326], tilt: [0.04, 0.3, 0], lo: '#2b3a05', hi: '#e4ff84', key: '#f6ffe0', rim: '#b4f02c',
+    cam: { dist: 18, az: -0.1, el: 0.04, fov: 42, dAz: 0.34, dEl: 0.08, dDist: -2, look: [1.5, 0, 0] }, text: 'left', size: 0.03 },
+  { id: 'caesars', form: 'wheel', at: [-6, -16, -374], tilt: [0, 0, 0.07], lo: '#5c3805', hi: '#ffe0a0', key: '#fff0d2', rim: '#ffb02e',
+    cam: { dist: 22.5, az: 0.16, el: 0.68, fov: 42, dAz: -0.4, dEl: -0.14, dDist: -1.5, look: [0.3, -0.5, 0.6] }, text: 'right', size: 0.022 },
+  { id: 'projects', form: 'sound', at: [34, 2, -426], tilt: [0, 0, 0], lo: '#6a1c04', hi: '#ff9a55', key: '#ffd0a6', rim: '#ff5a1f',
     cam: { dist: 17.5, az: -0.34, el: 0.3, fov: 44, dAz: 0.4, dEl: 0.06, dDist: -2, look: [0, 2.0, 0] }, text: 'left', size: 0.038 },
-  { id: 'marji', form: 'plate', at: [66, -18, -380], tilt: [0.1, 0, 0.06], spin: 0.12, lo: '#0c3a26', hi: '#d5f3dc', key: '#fff2dc', rim: '#4fbf84',
+  { id: 'marji', form: 'plate', at: [66, -18, -470], tilt: [0.1, 0, 0.06], spin: 0.12, lo: '#0c3a26', hi: '#d5f3dc', key: '#fff2dc', rim: '#4fbf84',
     cam: { dist: 17, az: 0.2, el: 0.42, fov: 42, dAz: -0.3, dEl: -0.12, dDist: -1.5, look: [0, 1.9, 0] }, text: 'right', size: 0.024 },
-  { id: 'appdrift', form: 'ranks', at: [34, -46, -428], tilt: [0, -0.32, 0], lo: '#74321a', hi: '#ffd3b8', key: '#ffe5d6', rim: '#ff8656',
-    cam: { dist: 17.5, az: 0.1, el: 0.05, fov: 42, dAz: 0.2, dEl: 0.1, dDist: -1.5 }, text: 'left', size: 0.024 },
-  { id: 'tomescout', form: 'book', at: [-12, -32, -470], tilt: [0.12, -0.3, 0], lo: '#10206e', hi: '#dbe4ff', key: '#ffffff', rim: '#3a5bff',
+  { id: 'appdrift', form: 'phone', at: [34, -46, -518], tilt: [0.02, -0.3, 0], lo: '#74321a', hi: '#ffd3b8', key: '#ffe5d6', rim: '#ff8656',
+    cam: { dist: 17.8, az: 0.1, el: 0.05, fov: 42, dAz: 0.2, dEl: 0.1, dDist: -1.2, look: [1.5, 0, 0] }, text: 'left', size: 0.024 },
+  { id: 'tomescout', form: 'book', at: [-12, -32, -560], tilt: [0.12, -0.3, 0], lo: '#10206e', hi: '#dbe4ff', key: '#ffffff', rim: '#3a5bff',
     cam: { dist: 16.5, az: -0.12, el: 0.5, fov: 42, dAz: 0.34, dEl: -0.14, dDist: -1, look: [0, 1.9, 0] }, text: 'right', size: 0.03 },
-  { id: 'pullup', form: 'lasers', at: [-40, 0, -520], tilt: [0, 0, 0], lo: '#5e0a10', hi: '#ff5a4a', key: '#ffb0a6', rim: '#3a6bff',
+  { id: 'pullup', form: 'lasers', at: [-40, 0, -610], tilt: [0, 0, 0], lo: '#5e0a10', hi: '#ff5a4a', key: '#ffb0a6', rim: '#3a6bff',
     cam: { dist: 17, az: 0.08, el: -0.05, fov: 52, dAz: -0.16, dEl: 0.05, dDist: -2.5, look: [0, 0.2, 0] }, text: 'left', size: 0.034 },
-  { id: 'skills', form: 'disc', at: [0, 18, -590], tilt: [0.24, 0, 0.2], lo: '#2a1c14', hi: '#fff0d8', key: '#fff1e0', rim: '#7a9bff',
+  { id: 'skills', form: 'disc', at: [0, 18, -680], tilt: [0.24, 0, 0.2], lo: '#2a1c14', hi: '#fff0d8', key: '#fff1e0', rim: '#7a9bff',
     cam: { dist: 19, az: 0, el: 0.1, fov: 42, dDist: -2, dAz: 0.12 }, text: 'left', leave: [0.62, 1], bend: [0.6, 1], size: 0.04 },
-  { id: 'contact', form: 'portrait', at: [0, 56, -650], tilt: [0, 0, 0], lo: '#0b1020', hi: '#e8f0ff', key: '#ffd2ae', rim: '#3a56ff',
+  { id: 'contact', form: 'portrait', at: [0, 56, -740], tilt: [0, 0, 0], lo: '#0b1020', hi: '#e8f0ff', key: '#ffd2ae', rim: '#3a56ff',
     cam: { dist: 12.6, az: 0, el: 0, fov: 36, dDist: -0.6 }, text: 'left', size: 0.021 },
 ]
+
+/** A stop's place in the list, by name. */
+export const stop = (id: string) => BEATS.findIndex(b => b.id === id)
 
 export const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -83,3 +90,6 @@ export function pose(k: number, p: number, aspect: number, out: Pose) {
   out.pos.set(Math.sin(az) * Math.cos(el) * d, Math.sin(el) * d, Math.cos(az) * Math.cos(el) * d).add(out.look)
   return out
 }
+
+/** One card after another at the CrowdPass reader: whole numbers are taps. Scrolling hurries the queue. */
+export const taps = (t: number, p: number) => t * 0.42 + p * 3.2 + 40

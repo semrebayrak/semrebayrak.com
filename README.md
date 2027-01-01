@@ -1,7 +1,7 @@
 # semrebayrak.com
 
 A scroll-driven 3D page. 240 lines are drawn by one point cloud on the graphics card. As you scroll they
-change from a face into a tunnel, a globe, an antenna, a chain, a cable, a database, and so on, and back into the face.
+change from a face into a tunnel, a globe, an antenna, a chain, a cable, a database, a contactless sign, a roulette wheel, a phone, and so on, and back into the face.
 
 Vite, TypeScript, three.js and Lenis. No UI framework.
 

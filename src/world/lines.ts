@@ -7,7 +7,7 @@ precision highp sampler2D;
 uniform sampler2D tA, tB, tNrm;
 uniform mat4 uMA, uMB;
 uniform int uKA, uKB;
-uniform float uMix, uTime, uSize, uPx, uIntro, uPush, uCalm, uNear, uDim;
+uniform float uMix, uTime, uSize, uPx, uIntro, uPush, uCalm, uNear, uDim, uTap, uWheel;
 uniform float uNotes[32];
 uniform vec3 uLoA, uHiA, uLoB, uHiB, uKey, uRim, uKeyDir, uRayO, uRayD, uSwirl, uSun;
 attribute vec2 ref;
@@ -69,6 +69,16 @@ vec3 place(int k, inout vec4 p, vec2 uv, out vec3 tint) {
     tint = hue < 1. ? vec3(3.4) : hue < 2. ? vec3(.6, 4.5, 17.) : vec3(1.8, 8., 10.);
     tint *= uDim;
   }
+  else if (k == 11) { // every tap runs out through the four arcs
+    float i = floor(row / 60.), since = fract(uTap) * 5.5 - i * .55;
+    p.w = p.w * .55 + smoothstep(-.12, .1, since) * exp(-1.1 * max(since, 0.)) * (.5 + p.w);
+  }
+  else if (k == 12) { // the middle of the wheel turns, a glint stays on the bowl
+    float q = length(p.xz), a = atan(p.z, p.x);
+    if (q < 4.5) { float c = cos(uWheel), s = sin(uWheel); p.xz = mat2(c, s, -s, c) * p.xz; a = atan(p.z, p.x); }
+    p.w *= .45 + 1.1 * pow(.5 + .5 * cos(a * 2. + .9), 5.);
+  }
+  else if (k == 13 && row >= 70.) p.w *= .5 + 1.5 * pow(.5 + .5 * cos((row - 70.) * .09 - t * 1.6), 6.);
   else if (k == 9) { float a = p.x + t * 9. / pow(p.y, 1.35); p.xyz = vec3(cos(a) * p.y, p.z, sin(a) * p.y); }
   return p.xyz;
 }
@@ -167,7 +177,7 @@ export class Lines {
     this.u = {
       tA: { value: this.tex.get('portrait') }, tB: { value: this.tex.get('portrait') }, tNrm: { value: this.texture(p.nrm) },
       uMA: { value: new THREE.Matrix4() }, uMB: { value: new THREE.Matrix4() }, uKA: { value: 1 }, uKB: { value: 1 },
-      uMix: { value: 0 }, uTime: { value: 0 }, uSize: { value: 0.02 }, uPx: { value: 1 }, uIntro: { value: 0 }, uPush: { value: 0 }, uCalm: { value: 1 }, uNear: { value: 1 }, uDim: { value: 1 }, uNotes: { value: notes },
+      uMix: { value: 0 }, uTime: { value: 0 }, uSize: { value: 0.02 }, uPx: { value: 1 }, uIntro: { value: 0 }, uPush: { value: 0 }, uCalm: { value: 1 }, uNear: { value: 1 }, uDim: { value: 1 }, uTap: { value: 0 }, uWheel: { value: 0 }, uNotes: { value: notes },
       uLoA: { value: new THREE.Color() }, uHiA: { value: new THREE.Color() }, uLoB: { value: new THREE.Color() }, uHiB: { value: new THREE.Color() },
       uKey: { value: new THREE.Color('#ffe9d6') }, uRim: { value: new THREE.Color('#2f4bff') }, uKeyDir: { value: new THREE.Vector3(-0.5, 0.4, 0.75) },
       uRayO: { value: new THREE.Vector3() }, uRayD: { value: new THREE.Vector3(0, 0, -1) }, uSwirl: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 0, 1) },

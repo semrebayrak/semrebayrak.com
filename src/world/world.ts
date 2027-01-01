@@ -4,12 +4,12 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import { BEATS, clamp01, ease, mix, pose, smooth, type Pose } from './beats'
+import { BEATS, clamp01, ease, mix, pose, smooth, stop, taps, type Pose } from './beats'
 import { Lines, type Palette } from './lines'
-import { buildProps, PLACES, type Prop, type PropAssets } from './props'
+import { buildProps, PLACES, wheelTurn, type Prop, type PropAssets } from './props'
 import { GLOBE_R, latLon, type FormAssets } from './forms'
 
-const LAST = BEATS.length - 1
+const LAST = BEATS.length - 1, CARDS = stop('crowdpass')
 const DEG = Math.PI / 180
 
 /** A dark studio with a few strip lights: what chrome and glass reflect. */
@@ -128,8 +128,7 @@ export class World {
     this.scene.add(this.dust.m, this.key, this.key.target, this.rim, this.rim.target, this.fill, this.fill.target)
     this.pals = BEATS.map(b => ({ lo: new THREE.Color(b.lo), hi: new THREE.Color(b.hi) }))
     this.factories = buildProps({
-      ...assets, small: opt.small, notes, cols: this.lines.cols,
-      ranks: () => this.lines.prepare('ranks').image.data as unknown as Float32Array,
+      ...assets, small: opt.small, notes,
     }, k => this.quats[k])
 
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples })
@@ -157,7 +156,10 @@ export class World {
     document.addEventListener('visibilitychange', () => { this.last = performance.now(); this.renderer.setAnimationLoop(document.hidden ? null : n => this.frame(n)) })
     // the rest of the world is built while the visitor looks at the first picture
     const jobs: (() => void)[] = []
-    BEATS.forEach((b, k) => { jobs.push(() => { this.lines.prepare(b.form) }); if (this.factories.has(k)) jobs.push(() => { const g = this.prop(k)!.group; g.visible = true; this.renderer.compile(g, this.cam, this.scene); g.visible = false }) })
+    BEATS.forEach((b, k) => { jobs.push(() => { this.lines.prepare(b.form) }); if (this.factories.has(k)) jobs.push(() => { const g = this.prop(k)!.group; g.visible = true; this.renderer.compile(g, this.cam, this.scene); g.visible = false
+      // lettering goes to the graphics card now, not when the camera arrives
+      const maps = new Set<THREE.Texture>(); g.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined; if (m?.map?.image) maps.add(m.map) }); maps.forEach(t => jobs.unshift(() => this.renderer.initTexture(t)))
+    }) })
     const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 30))
     const next = () => { const j = jobs.shift(); if (j) { j(); idle(next) } }
     idle(next)
@@ -246,6 +248,7 @@ export class World {
     if (F.form === G.form) { u.uLoA.value.lerp(u.uLoB.value, m); u.uHiA.value.lerp(u.uHiB.value, m) }
     u.uNear.value = F.form === 'portrait' || F.form === 'iris' ? 1.1 : 6
     u.uDim.value = aspect < 1 ? 0.5 : 1
+    u.uTap.value = taps(this.t, s - CARDS) + 0.12; u.uWheel.value = wheelTurn(this.t)
     u.uTime.value = this.t; u.uIntro.value = this.intro
     u.uSize.value = mix(F.size, G.size, m) * (F.form === 'portrait' || G.form === 'portrait' ? (aspect < 1 ? 0.82 : 1) : (this.opt.small ? 1.35 : 1) * (aspect < 1 ? 1.15 : 1))
     u.uPx.value = (this.h * this.dpr) / (2 * Math.tan((this.cam.fov * DEG) / 2))

@@ -1,7 +1,7 @@
 import Lenis from 'lenis'
 import './style.css'
 import { contact } from './contact'
-import { BEATS, clamp01, mix, smooth } from './world/beats'
+import { BEATS, clamp01, mix, smooth, stop } from './world/beats'
 import type { World } from './world/world'
 
 const root = document.documentElement
@@ -15,6 +15,7 @@ const labels = [...document.querySelectorAll<HTMLElement>('#labels span')]
 const gauge = document.getElementById('gauge')!
 const canvas = document.getElementById('world') as HTMLCanvasElement
 const hues = BEATS.map(b => b.hi)
+const [ABOUT, WORK, PROJECTS, SKILLS, CONTACT] = ['about', 'work', 'projects', 'skills', 'contact'].map(stop)
 
 root.classList.add('js')
 contact(document.getElementById('form') as HTMLFormElement)
@@ -59,7 +60,7 @@ function paint(s: number, world: World) {
   texts.forEach((el, k) => {
     if (!el) return
     const p = s - k
-    const inn = k === 0 ? 1 : smooth(-0.2, 0.04, p), out = k === last ? 0 : k === 0 ? smooth(0.12, 0.34, p) : smooth(k === 13 ? 0.6 : 0.46, k === 13 ? 0.74 : 0.64, p)
+    const inn = k === 0 ? 1 : smooth(-0.2, 0.04, p), out = k === last ? 0 : k === 0 ? smooth(0.12, 0.34, p) : smooth(BEATS[k].id === 'skills' ? 0.6 : 0.46, BEATS[k].id === 'skills' ? 0.74 : 0.64, p)
     const o = inn * (1 - out)
     // unseen text stays in the document for Tab and for screen readers
     el.classList.toggle('away', o < 0.4)
@@ -75,7 +76,7 @@ function paint(s: number, world: World) {
   canvas.style.opacity = wide ? '' : String(1 - 0.86 * smooth(last + 0.12, last + 0.5, s))
   const k = Math.min(last, Math.max(0, Math.round(s)))
   root.style.setProperty('--hue', k === 0 || k === last ? '#e8f0ff' : hues[k])
-  const chapter = k >= 14 ? '#contact' : k >= 8 && k < 13 ? '#projects' : k >= 4 && k < 8 ? '#work' : k === 2 || k === 3 ? '#about' : ''
+  const chapter = k >= CONTACT ? '#contact' : k >= SKILLS ? '' : k >= PROJECTS ? '#projects' : k >= WORK ? '#work' : k >= ABOUT ? '#about' : ''
   navs.forEach(a => a.classList.toggle('on', a.hash === chapter))
   ticks.forEach((t, i) => t.style.setProperty('--on', Math.max(0, 1 - Math.abs(s - i) * 1.1).toFixed(3)))
   const globe = s > 1.7 && s < 3.8

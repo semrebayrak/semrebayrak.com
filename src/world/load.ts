@@ -31,9 +31,11 @@ export const SKILLS = ['react', 'typescript', 'javascript', 'next-js', 'nodejs',
 export async function loadAssets(): Promise<WorldAssets> {
   const [portrait, land, glyphs, skills] = await Promise.all([
     bitmap('/world/portrait.webp'), bitmap('/world/land.png'), fetch('/world/glyphs.json').then(r => r.json()), Promise.all(SKILLS.map(tile)),
+    // cards, the phone and the wheel carry lettering in the page's own faces
+    ...["650 40px 'Hanken Grotesk Variable'", "800 40px 'Anybody Variable'"].map(f => document.fonts.load(f).catch(() => [])),
   ])
   const loader = new THREE.TextureLoader(), screens: Record<string, THREE.Texture> = {}
-  for (const n of ['monody', 'marji', 'appdrift', 'tomescout', 'pullup']) {
+  for (const n of ['monody', 'marji', 'tomescout', 'pullup']) {
     const t = loader.load(`/world/screen-${n}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; screens[n] = t
   }
   return { portrait, land, glyphs, skills, screens }

@@ -8,12 +8,12 @@ export const ROWS = 240
 
 export type FormKind =
   | 'portrait' | 'iris' | 'globe' | 'coil' | 'chain' | 'fibre' | 'database'
-  | 'sound' | 'plate' | 'ranks' | 'book' | 'lasers' | 'disc'
+  | 'waves' | 'wheel' | 'sound' | 'plate' | 'phone' | 'book' | 'lasers' | 'disc'
 
 /** Forms that move by themselves are finished in the vertex shader. */
 export const SHADER_KIND: Record<FormKind, number> = {
   portrait: 1, iris: 2, globe: 10, coil: 3, chain: 0, fibre: 4, database: 5,
-  sound: 6, plate: 0, ranks: 4, book: 7, lasers: 8, disc: 9,
+  waves: 11, wheel: 12, sound: 6, plate: 0, phone: 13, book: 7, lasers: 8, disc: 9,
 }
 
 export interface Bitmap { data: Uint8ClampedArray; width: number; height: number }
@@ -81,6 +81,25 @@ export function latLon(lat: number, lon: number, r = GLOBE_R): [number, number, 
   return [r * Math.cos(a) * Math.sin(o), r * Math.sin(a), r * Math.cos(a) * Math.cos(o)]
 }
 
+/** Walks a rounded rectangle at constant speed, t from 0 to 1. */
+function around(t: number, hx: number, hy: number, rad: number): [number, number] {
+  const sx = 2 * (hx - rad), sy = 2 * (hy - rad), arc = rad * Math.PI / 2, legs: [number, number, number, number, number][] = [
+    [sx, -hx + rad, -hy, 1, 0], [arc, hx - rad, -hy + rad, -90, 0], [sy, hx, -hy + rad, 0, 1], [arc, hx - rad, hy - rad, 0, 0],
+    [sx, hx - rad, hy, -1, 0], [arc, -hx + rad, hy - rad, 90, 0], [sy, -hx, hy - rad, 0, -1], [arc, -hx + rad, -hy + rad, 180, 0],
+  ]
+  let d = t * (2 * (sx + sy) + 4 * arc), q = 0
+  while (q < 7 && d > legs[q][0]) d -= legs[q++][0]
+  const [len, ax, ay, dx, dy] = legs[q], th = (dx + (d / len) * 90) * Math.PI / 180
+  return q % 2 ? [ax + Math.cos(th) * rad, ay + Math.sin(th) * rad] : [ax + dx * d, ay + dy * d]
+}
+
+/** The contactless sign at CrowdPass and the phone at AppDrift, shared with the solid parts. */
+export const WAVES = { x: 4.4, y: 0.3, first: 3.5, gap: 1.5, half: 0.74 }
+export const PHONE = { w: 5.3, h: 10.3, r: 0.85, d: 0.5 }
+/** A roulette wheel: cone, pockets, and the bowl the ball runs in. */
+export const WHEEL = { pockets: 37, inner: 2.5, outer: 4.35, rim: 6.7 }
+export const wheelY = (r: number) => r < WHEEL.inner ? 0.95 - 0.95 * smooth(0.4, WHEEL.inner, r) : r < WHEEL.outer ? -0.02 : 0.1 + 1.25 * Math.pow((r - WHEEL.outer) / (WHEEL.rim - WHEEL.outer), 1.5)
+
 type Writer = (x: number, y: number, z: number, w: number) => void
 type Row = (r: number, cols: number, put: Writer, assets: FormAssets) => void
 
@@ -133,20 +152,7 @@ const ROW: Record<Exclude<FormKind, 'portrait'>, Row> = {
     for (let c = 0; c < cols; c++) {
       const t = c / cols, k = (turn + t) * 0.205 + l * 0.0088
       const hx = 1.75 + k, hy = 0.95 + k, rad = 0.35 + k * 0.35
-      // walk a rounded rectangle at constant speed
-      const sx = 2 * (hx - rad), sy = 2 * (hy - rad), arc = rad * Math.PI / 2, per = 2 * (sx + sy) + 4 * arc
-      let d = t * per, x = 0, y = 0
-      const legs: [number, number, number, number, number][] = [
-        [sx, -hx + rad, -hy, 1, 0], [arc, hx - rad, -hy + rad, -90, 0], [sy, hx, -hy + rad, 0, 1], [arc, hx - rad, hy - rad, 0, 0],
-        [sx, hx - rad, hy, -1, 0], [arc, -hx + rad, hy - rad, 90, 0], [sy, -hx, hy - rad, 0, -1], [arc, -hx + rad, -hy + rad, 180, 0],
-      ]
-      for (let q = 0; q < 8; q++) {
-        const [len, ax, ay, dx, dy] = legs[q]
-        if (d > len && q < 7) { d -= len; continue }
-        if (q % 2) { const th = (dx + (d / len) * 90) * Math.PI / 180; x = ax + Math.cos(th) * rad; y = ay + Math.sin(th) * rad }
-        else { x = ax + dx * d; y = ay + dy * d }
-        break
-      }
+      const [x, y] = around(t, hx, hy, rad)
       put(x, y, 0.03 * Math.sin(l / 15 * Math.PI), 0.42 + 0.58 * Math.pow(Math.abs(l / 7.5 - 1), 3))
     }
   },
@@ -191,6 +197,34 @@ const ROW: Record<Exclude<FormKind, 'portrait'>, Row> = {
     }
   },
 
+  // the contactless sign: four arcs, sixty lines along each
+  waves(r, cols, put) {
+    const i = Math.floor(r / 60), a = (r % 60) / 60 * TAU, R = WAVES.first + i * WAVES.gap, round = (v: number) => Math.sign(v) * Math.sqrt(Math.abs(v))
+    const len = 2 * WAVES.half * R, cap = 0.26 / len
+    for (let c = 0; c < cols; c++) {
+      const t = c / (cols - 1), end = clamp((Math.abs(t - 0.5) - 0.5 + cap) / cap), k = Math.sqrt(1 - end * end * 0.96)
+      const th = Math.PI - 0.06 + (t - 0.5) * 2 * WAVES.half, q = R + round(Math.cos(a)) * 0.25 * k
+      put(WAVES.x + Math.cos(th) * q, WAVES.y + Math.sin(th) * q, round(Math.sin(a)) * 0.8 * k - 0.3, 0.4 + 0.5 * Math.pow(Math.abs(Math.cos(a)), 3) * Math.abs(Math.sin(a)) * 2)
+    }
+  },
+
+  // a roulette wheel: three lines to each divider, the rest run around
+  wheel(r, cols, put) {
+    const { pockets, inner, outer, rim } = WHEEL
+    if (r < pockets * 3) {
+      const a = (Math.floor(r / 3) + 0.5) / pockets * TAU, side = (r % 3 - 1) * 0.022
+      for (let c = 0; c < cols; c++) {
+        const q = mix(inner, outer, c / (cols - 1))
+        put(Math.cos(a) * q - Math.sin(a) * side, 0.2 - Math.abs(side) * 2, Math.sin(a) * q + Math.cos(a) * side, r % 3 === 1 ? 0.9 : 0.4)
+      }
+      return
+    }
+    const l = r - pockets * 3, n = ROWS - pockets * 3
+    const q = l < 26 ? mix(0.45, inner, l / 25) : l < 44 ? [inner, 3.46, outer][Math.floor((l - 26) / 6)] + ((l - 26) % 6) * 0.018 : mix(outer + 0.12, rim, (l - 44) / (n - 45))
+    const w = l < 26 ? 0.3 : l < 44 ? 0.8 : 0.16 + 0.75 * smooth(rim - 0.28, rim, q)
+    for (let c = 0; c < cols; c++) { const a = c / cols * TAU; put(Math.cos(a) * q, wheelY(q) + (l >= 26 && l < 44 ? 0.2 : 0.03), Math.sin(a) * q, w) }
+  },
+
   // a sheet of sound; the shader plays it
   sound(r, cols, put) {
     for (let c = 0; c < cols; c++) put(mix(-13, 13, c / (cols - 1)), 0, mix(-10, 10, r / (ROWS - 1)), 0.55)
@@ -205,15 +239,12 @@ const ROW: Record<Exclude<FormKind, 'portrait'>, Row> = {
     for (let c = 0; c < cols; c++) { const a = c / cols * TAU; put(Math.cos(a) * rad, y, Math.sin(a) * rad, w) }
   },
 
-  // 240 keywords, each climbing in its own time
-  ranks(r, cols, put) {
-    const h1 = hash(r * 3 + 1), h2 = hash(r * 3 + 2), h3 = hash(r * 3 + 3)
-    const y0 = mix(-4.6, -1.8, h1), won = Math.pow(h2, 1.7), y1 = mix(y0 + 0.4, 3.5, won), at = mix(0.12, 0.58, h3)
-    for (let c = 0; c < cols; c++) {
-      const t = c / (cols - 1), climb = smooth(at, at + 0.3, t)
-      const jitter = (noise(t * 22 + r * 7) - 0.5) * 0.55 * (1 - 0.75 * climb)
-      put(mix(-8.4, 5, t), mix(y0, y1, climb) + jitter, mix(-4.5, 4.5, r / (ROWS - 1)), clamp(0.12 + 0.75 * won * (0.35 + 0.65 * climb) + smooth(0.985, 1, t) * 0.8))
-    }
+  // the edge of a phone, and its outline again and again into the distance
+  phone(r, cols, put) {
+    const { w, h, r: rad, d } = PHONE, edge = r < 70, k = edge ? 0 : (r - 69) / 170, grow = k * k * 4.6 + k * 1.6
+    const z = edge ? mix(-d / 2, d / 2, r / 69) : -d / 2 - k * 11
+    const lit = edge ? 0.3 + 0.6 * Math.pow(Math.abs(r / 34.5 - 1), 4) : 0.9 * Math.pow(1 - k, 1.3) * (r % 10 < 3 ? 1 : 0.2)
+    for (let c = 0; c < cols; c++) { const [x, y] = around(c / cols, w / 2 + 0.05 + grow, h / 2 + 0.05 + grow, rad + grow); put(x, y, z, lit) }
   },
 
   // six pages of forty lines; words are gaps in the brightness

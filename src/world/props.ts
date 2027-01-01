@@ -2,8 +2,8 @@ import * as THREE from 'three'
 import { Font } from 'three/addons/loaders/FontLoader.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { BEATS, clamp01, ease, mix, smooth } from './beats'
-import { CHAIN, chainPoint, FACE, faceX, faceY, faceZ, GLOBE_R, latLon, ROWS, type Bitmap } from './forms'
+import { BEATS, clamp01, ease, mix, smooth, stop, taps } from './beats'
+import { CHAIN, chainPoint, FACE, faceX, faceY, faceZ, GLOBE_R, latLon, PHONE, WAVES, WHEEL, wheelY, type Bitmap } from './forms'
 
 export interface PropContext {
   /** How far this stop's lines are turned right now. */
@@ -19,8 +19,6 @@ export interface PropAssets {
   glyphs: { first: any; last: any; year: any }
   screens: Record<string, THREE.Texture>
   skills: THREE.Texture[]
-  ranks: () => Float32Array
-  cols: number
   small: boolean
   notes: Float32Array
 }
@@ -36,6 +34,22 @@ function capped<T extends THREE.Material>(mat: T, most: number): T {
   mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight = min(outgoingLight, vec3(${most.toFixed(2)}));\n#include <opaque_fragment>`) }
   mat.customProgramCacheKey = () => 'capped' + most
   return mat
+}
+
+/** A picture with lettering, drawn once on a canvas. */
+function print(w: number, h: number, draw: (x: CanvasRenderingContext2D) => void) {
+  const c = document.createElement('canvas'), x = c.getContext('2d')!
+  c.width = w; c.height = h; draw(x)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
+  return t
+}
+const SANS = "'Hanken Grotesk Variable', system-ui, sans-serif", WIDE = "'Anybody Variable', sans-serif"
+const label = (map: THREE.Texture, w: number, h: number, tone = 1) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, color: new THREE.Color(tone, tone, tone) }))
+/** The contactless sign, centred on x, y. */
+function tapSign(x: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string) {
+  x.strokeStyle = color; x.lineCap = 'round'; x.lineWidth = r * 0.17
+  for (let i = 0; i < 4; i++) { x.beginPath(); x.arc(cx - r * 0.75, cy, r * (0.35 + i * 0.4), -0.62, 0.62); x.stroke() }
 }
 
 /* ---------- letters ---------- */
@@ -98,7 +112,7 @@ function screen(tex: THREE.Texture, w: number, tone: number) {
   return { mesh: new THREE.Mesh(g, mat), u }
 }
 
-/* ---------- 0: the name around the head ---------- */
+/* ---------- the name around the head ---------- */
 
 function hero(a: PropAssets): Prop {
   const group = new THREE.Group()
@@ -120,7 +134,7 @@ function hero(a: PropAssets): Prop {
   mask.renderOrder = -1
   group.add(mask)
 
-  const mat = capped(new THREE.MeshStandardMaterial({ color: '#b9c4dc', metalness: 0.88, roughness: 0.27, envMapIntensity: 1.05 }), a.small ? 1.05 : 1.4)
+  const mat = capped(new THREE.MeshStandardMaterial({ color: '#b9c4dc', metalness: 0.88, roughness: 0.27, envMapIntensity: 1.05 }), a.small ? 0.78 : 1.4)
   const rows = [letters(new Font(a.glyphs.first), 'EMRE', 1, 0.2, mat, 0.034), letters(new Font(a.glyphs.last), 'BAYRAK', 1, 0.2, mat, 0.022)]
   rows.forEach(r => r.items.forEach(i => group.add(i.mesh)))
   const TALL = 1.42 // stretched until the bars are as heavy as the stems
@@ -196,11 +210,11 @@ function globe(): Prop {
   }
 }
 
-/* ---------- 4: RFID ---------- */
+/* ---------- RFID ---------- */
 
 function rfid(a: PropAssets): Prop {
   const group = new THREE.Group(), tilt = new THREE.Group(), yr = year(a, '2019', 6.2, [0, 2.6, -8])
-  tilt.rotation.set(...BEATS[4].tilt)
+  tilt.rotation.set(...BEATS[stop('work')].tilt)
   const card = new THREE.Mesh(box(10.7, 9.1, 0.1, 0.05), new THREE.MeshPhysicalMaterial({ color: '#0a0604', roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.4, transparent: true, opacity: 0.8, envMapIntensity: 0.35 }))
   card.position.z = -0.14
   const chip = new THREE.Group(), gold = metal('#ffc46b', 0.22, 1.4)
@@ -221,7 +235,7 @@ function rfid(a: PropAssets): Prop {
   }
 }
 
-/* ---------- 5: web3 ---------- */
+/* ---------- web3 ---------- */
 
 function web3(a: PropAssets, spin: (k: number) => THREE.Quaternion): Prop {
   const group = new THREE.Group(), chain = new THREE.Group(), yr = year(a, '2020', 5.2, [-1.2, 1.2, -9], 0.25)
@@ -232,7 +246,7 @@ function web3(a: PropAssets, spin: (k: number) => THREE.Quaternion): Prop {
   return {
     group,
     update({ p, vis, aspect }) {
-      chain.quaternion.copy(spin(5))
+      chain.quaternion.copy(spin(stop('web3')))
       for (let i = 0; i < CHAIN.links; i++) {
         const e = ease(clamp01(vis * 1.7 - Math.abs(i - 5.5) * 0.09))
         E.set(i * Math.PI / 2 + (1 - e) * 4, 0, (1 - e) * 1.2)
@@ -245,17 +259,17 @@ function web3(a: PropAssets, spin: (k: number) => THREE.Quaternion): Prop {
   }
 }
 
-/* ---------- 6: Vodafone ---------- */
+/* ---------- Vodafone ---------- */
 
 function broadband(a: PropAssets, spin: (k: number) => THREE.Quaternion): Prop {
   const group = new THREE.Group(), g = new THREE.Group(), yr = year(a, '2022', 6.2, [0, 1.4, -10])
   const steel = metal('#b9bcc6', 0.24, 1.2)
   const profile = [[0.72, -9], [0.72, -3.6], [1.02, -3.5], [1.02, -3.1], [0.86, -3.0], [0.86, -2.6], [1.02, -2.5], [1.02, -2.1], [0.74, -1.9], [0.66, -1.75]].map(([x, y]) => new THREE.Vector2(x, y))
   g.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 64), steel)); group.add(g, yr.group)
-  return { group, update({ p, vis, aspect }) { g.quaternion.copy(spin(6)); g.position.y = (1 - ease(vis)) * -6; yr.update(vis, p, aspect) } }
+  return { group, update({ p, vis, aspect }) { g.quaternion.copy(spin(stop('vodafone'))); g.position.y = (1 - ease(vis)) * -6; yr.update(vis, p, aspect) } }
 }
 
-/* ---------- 7: Altogic ---------- */
+/* ---------- Altogic ---------- */
 
 function backend(a: PropAssets, spin: (k: number) => THREE.Quaternion): Prop {
   const group = new THREE.Group(), g = new THREE.Group(), yr = year(a, '2023', 6.4, [0, 0.6, -11])
@@ -266,7 +280,7 @@ function backend(a: PropAssets, spin: (k: number) => THREE.Quaternion): Prop {
   return {
     group,
     update({ p, vis, t, aspect }) {
-      g.quaternion.copy(spin(7))
+      g.quaternion.copy(spin(stop('altogic')))
       const e = ease(vis)
       for (let i = 0; i < N; i++) {
         // each record flies in and lands in the gap between two discs
@@ -282,7 +296,121 @@ function backend(a: PropAssets, spin: (k: number) => THREE.Quaternion): Prop {
   }
 }
 
-/* ---------- 8: monody ---------- */
+/* ---------- CrowdPass: a queue of cards at the reader ---------- */
+
+function crowdpass(): Prop {
+  const group = new THREE.Group(), reader = new THREE.Group()
+  group.rotation.set(...BEATS[stop('crowdpass')].tilt)
+  const body = new THREE.Mesh(box(4.1, 5.9, 0.7, 0.34, 6), new THREE.MeshPhysicalMaterial({ color: '#191c1e', roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.25, envMapIntensity: 0.8 }))
+  const edge = new THREE.Mesh(box(4.26, 6.06, 0.5, 0.25, 5), metal('#8f9585', 0.28, 1.1)); edge.position.z = -0.14
+  const led = new THREE.MeshBasicMaterial({ color: '#ffffff' }), ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.075, 12, 96), led)
+  ring.position.set(0, 0.75, 0.37)
+  const sign = label(print(256, 256, x => tapSign(x, 128, 128, 84, '#cfd6c4')), 1.7, 1.7, 0.8); sign.position.set(0, 0.75, 0.365)
+  const say = (text: string, color: string) => print(512, 128, x => { x.fillStyle = '#050604'; x.beginPath(); x.roundRect(0, 0, 512, 128, 18); x.fill(); x.fillStyle = color; x.font = `650 66px ${SANS}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 256, 68) })
+  const wait = say('Tap your card', '#d5dbca'), come = say('Welcome', '#c8ff4a'), oled = label(wait, 2.9, 0.725); oled.position.set(0, -1.85, 0.365)
+  reader.add(edge, body, ring, sign, oled); reader.position.set(WAVES.x + 0.4, WAVES.y - 0.75, 0); reader.rotation.y = -0.42
+  group.add(reader)
+
+  const kinds: [string, string, string][] = [['GUEST', '#c3c7b8', '#111'], ['CREW', '#ff6a2b', '#160700'], ['ARTIST', '#7c5cff', '#fff'], ['VIP', '#16181c', '#e4ff84'], ['PRESS', '#22b8c9', '#02181b']]
+  const shape = box(3.3, 2.08, 0.09, 0.045, 3), plate = new THREE.PlaneGeometry(3.18, 1.96)
+  const cards = kinds.map(([name, back, ink]) => {
+    const g = new THREE.Group(), face = print(660, 408, x => {
+      x.fillStyle = back; x.fillRect(0, 0, 660, 408); x.fillStyle = ink; x.textBaseline = 'alphabetic'
+      x.font = `800 112px ${WIDE}`; x.fillText(name, 40, 352); x.font = `650 34px ${SANS}`; x.fillText('Admit one', 42, 74)
+      tapSign(x, 590, 62, 32, ink)
+    })
+    g.add(new THREE.Mesh(shape, capped(gloss(back, 0.35, 0.7), 0.9)))
+    for (const s of [1, -1]) { const m = new THREE.Mesh(plate, capped(new THREE.MeshPhysicalMaterial({ map: face, roughness: 0.38, clearcoat: 0.8, clearcoatRoughness: 0.15, envMapIntensity: 0.6 }), 0.9)); m.position.z = s * 0.048; if (s < 0) m.rotation.y = Math.PI; g.add(m) }
+    group.add(g)
+    return g
+  })
+  const from = new THREE.Vector3(-2.5, -9.5, 6), mid = new THREE.Vector3(-1.6, -0.6, 5.4), hit = new THREE.Vector3(), out = new THREE.Vector3(7.5, 11, 5), ahead = new THREE.Vector3(), home = new THREE.Quaternion(), cold = new THREE.Color('#aab29c'), ok = new THREE.Color('#b6ff2e').multiplyScalar(1.9)
+  return {
+    group,
+    update({ p, vis, t }) {
+      const now = taps(t, p), e = ease(vis), since = (now + 0.12) % 1
+      reader.scale.setScalar(Math.max(e, 0.001))
+      hit.set(0, 0.75, 0.62).applyEuler(reader.rotation).add(reader.position)
+      home.setFromEuler(reader.rotation); ahead.set(0, 0, 1).applyQuaternion(home)
+      cards.forEach((g, i) => {
+        // each card flies in, rests on the reader for a moment and makes room for the next
+        const L = cards.length, a = ((now - i + 2) % L + L) % L - 2
+        const near = smooth(-1.45, 0, a), gone = clamp01((a - 0.2) / 0.8) ** 1.4
+        g.visible = a < 1.05 && a > -1.45 && e > 0.01
+        V.copy(from).multiplyScalar((1 - near) ** 2).addScaledVector(mid, 2 * near * (1 - near)).addScaledVector(hit, near * near)
+        g.position.copy(V).lerp(out, gone).addScaledVector(ahead, Math.sin(Math.PI * Math.sqrt(gone)) * 1.6)
+        E.set((1 - near) * 1.3 - gone * 2.2, (1 - near) * -2.4 + gone * 2.6, (1 - near) * 0.9 - gone * 0.8)
+        g.quaternion.setFromEuler(E).premultiply(home); g.scale.setScalar(Math.max(0.001, e * (1 - smooth(0.8, 1, gone))))
+      })
+      const yes = since < 0.55 ? 1 : 1 - smooth(0.55, 0.7, since)
+      led.color.copy(cold).multiplyScalar(0.55 + 0.25 * Math.sin(t * 3)).lerp(ok, yes)
+      ;(oled.material as THREE.MeshBasicMaterial).map = yes > 0.5 ? come : wait
+    },
+  }
+}
+
+/* ---------- Caesars: a roulette wheel ---------- */
+
+/** How far the middle of the wheel has turned; the lines turn with it. */
+export const wheelTurn = (t: number) => t * 0.32
+const POCKETS = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26]
+
+function caesars(a: PropAssets): Prop {
+  const group = new THREE.Group(), g = new THREE.Group(), rotor = new THREE.Group(), { pockets: N, inner, outer, rim } = WHEEL, seg = Math.PI * 2 / N
+  g.rotation.set(...BEATS[stop('caesars')].tilt); g.add(rotor); group.add(g)
+  const turned = (pts: [number, number][], m: THREE.Material, n = 96) => new THREE.Mesh(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), n), m)
+  const slope = (r0: number, r1: number, drop = 0) => Array.from({ length: 20 }, (_, i): [number, number] => { const r = mix(r0, r1, i / 19); return [r, wheelY(r) - drop] })
+  const gold = capped(metal('#ffc766', 0.24, 1.1), 1.15), wood = capped(new THREE.MeshPhysicalMaterial({ color: '#3a1005', roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3, envMapIntensity: 0.5, side: THREE.DoubleSide }), 0.5)
+  const top = wheelY(rim)
+  g.add(turned([...slope(outer, rim), [rim + 0.15, top + 0.08], [rim + 0.5, top], [rim + 0.55, top - 0.5], [rim - 1.2, -1.3], [0.5, -1.4]], wood, 128))
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(rim + 0.28, 0.07, 10, 128).rotateX(Math.PI / 2).translate(0, top + 0.07, 0), gold))
+  for (let i = 0; i < 8; i++) { const d = new THREE.Mesh(new THREE.OctahedronGeometry(0.2).scale(i % 2 ? 1.5 : 0.6, 0.35, i % 2 ? 0.6 : 1.5), gold), an = i * Math.PI / 4, q = 5.55; d.position.set(Math.cos(an) * q, wheelY(q) + 0.05, Math.sin(an) * q); d.rotation.y = -an; g.add(d) }
+  rotor.add(turned(slope(0.3, inner, 0.01), capped(new THREE.MeshPhysicalMaterial({ color: '#4a1606', roughness: 0.5, envMapIntensity: 0.4, side: THREE.DoubleSide }), 0.45)))
+  // the pockets and their numbers
+  const size = a.small ? 1024 : 2048, px = size / 2 / outer, face = print(size, size, x => {
+    x.translate(size / 2, size / 2)
+    POCKETS.forEach((num, i) => {
+      const c = num === 0 ? '#0d7a3c' : [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36].includes(num) ? '#b3120f' : '#0b0b0e'
+      x.fillStyle = c; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, outer * px, (i - 0.5) * seg, (i + 0.5) * seg); x.fill()
+      x.save(); x.rotate(i * seg); x.translate(3.92 * px, 0); x.rotate(Math.PI / 2); x.fillStyle = '#fff'; x.font = `800 ${0.43 * px}px ${WIDE}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(num), 0, 0); x.restore()
+    })
+    x.fillStyle = 'rgb(0 0 0 / 0.42)'; x.beginPath(); x.arc(0, 0, 3.46 * px, 0, 7); x.fill()
+  })
+  const disc = new THREE.Mesh(new THREE.RingGeometry(inner - 0.02, outer, 128).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ map: face, roughness: 0.4, clearcoat: 0.7, envMapIntensity: 0.45 }))
+  disc.position.y = 0; rotor.add(disc)
+  rotor.add(turned([[0, 2.5], [0.16, 2.42], [0.2, 2.2], [0.09, 2.02], [0.13, 1.8], [0.3, 1.62], [0.17, 1.4], [0.24, 1.12], [0.62, 0.98], [0.66, 0.86], [0.3, 0.84]], gold, 48))
+  for (let i = 0; i < 4; i++) { const arm = new THREE.Group(), bar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 1.05, 12).rotateZ(Math.PI / 2).translate(0.62, 1.62, 0), gold), knob = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 14).translate(1.2, 1.62, 0), gold); arm.add(bar, knob); arm.rotation.y = i * Math.PI / 2; rotor.add(arm) }
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.2, 28, 20), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.12, clearcoat: 1, envMapIntensity: 1.1 })); g.add(ball)
+  // chips in stacks around the bowl
+  const towers: [number, number, number, string][] = [[2.2, 8.9, 11, '#b3120f'], [1.98, 9.1, 6, '#17181d'], [2.14, 10.5, 15, '#c98a22'], [1.2, 9.0, 8, '#1b45b8'], [1.38, 9.9, 4, '#b3120f'], [3.6, 9.5, 13, '#17181d'], [3.95, 9.3, 8, '#0d7a3c'], [-0.7, 9.6, 12, '#b3120f']]
+  const chips = towers.flatMap(([an, q, n, c], k) => Array.from({ length: n }, (_, i) => ({ x: Math.cos(an) * q + (rnd(k * 20 + i) - 0.5) * 0.09, z: Math.sin(an) * q + (rnd(k * 31 + i) - 0.5) * 0.09, y: -1.25 + i * 0.225, a: rnd(k * 9 + i) * 6.28, c: new THREE.Color(c), lag: k * 0.05 + i * 0.022 })))
+  const chipG = new THREE.LatheGeometry([[0, 0.085], [0.62, 0.085], [0.64, 0.1], [0.78, 0.1], [0.82, 0.07], [0.82, -0.07], [0.78, -0.1], [0, -0.1]].map(([x, y]) => new THREE.Vector2(x, y)).reverse(), 40)
+  const marks = mergeGeometries(Array.from({ length: 6 }, (_, i) => new THREE.BoxGeometry(0.2, 0.206, 0.3).translate(0.73, 0, 0).rotateY(i * Math.PI / 3)))
+  const plain = new THREE.InstancedMesh(chipG, new THREE.MeshPhysicalMaterial({ roughness: 0.45, clearcoat: 0.3, envMapIntensity: 0.6 }), chips.length), white = new THREE.InstancedMesh(marks, new THREE.MeshStandardMaterial({ color: '#b9b2a2', roughness: 0.6, envMapIntensity: 0.4 }), chips.length)
+  chips.forEach((c, i) => plain.setColorAt(i, c.c)); plain.frustumCulled = white.frustumCulled = false; g.add(plain, white)
+  let at = 0
+  return {
+    group,
+    update({ p, vis, t, dt }) {
+      const e = ease(vis), turn = wheelTurn(t), fall = smooth(0.1, 0.4, p)
+      g.scale.setScalar(Math.max(e, 0.001)); rotor.rotation.y = -turn
+      // the ball runs against the wheel; scrolling lets it drop into a pocket, and from there it rides along
+      at += dt * mix(-2.5, 0.32, smooth(0, 0.8, fall))
+      const held = smooth(0.85, 1, fall), rel = (at - turn) / seg
+      at += (Math.round(rel) - rel) * seg * held * (1 - Math.exp(-dt * 7))
+      const q = mix(6.15, 3.1, fall), hop = Math.abs(Math.sin(fall * 15)) * 0.9 * smooth(0.25, 0.5, fall) * (1 - fall) * 1.6
+      ball.position.set(Math.cos(at) * q, Math.max(wheelY(q), 0) + 0.2 + hop, Math.sin(at) * q)
+      chips.forEach((c, i) => {
+        const d = ease(clamp01(vis * 1.9 - 0.3 - c.lag))
+        M.compose(V.set(c.x, mix(14, c.y, d), c.z), Q.setFromEuler(E.set((1 - d) * 5, c.a, (1 - d) * 3)), S.setScalar(Math.max(d, 0.001)))
+        plain.setMatrixAt(i, M); white.setMatrixAt(i, M)
+      })
+      plain.instanceMatrix.needsUpdate = white.instanceMatrix.needsUpdate = true
+    },
+  }
+}
+
+/* ---------- monody ---------- */
 
 function monody(a: PropAssets): Prop {
   const group = new THREE.Group(), sc = screen(a.screens.monody, 11.5, 0.95)
@@ -306,7 +434,7 @@ function monody(a: PropAssets): Prop {
   }
 }
 
-/* ---------- 9: marji ---------- */
+/* ---------- marji ---------- */
 
 function marji(a: PropAssets): Prop {
   const group = new THREE.Group(), sc = screen(a.screens.marji, 9.6, 0.5)
@@ -339,39 +467,58 @@ function marji(a: PropAssets): Prop {
   }
 }
 
-/* ---------- 10: AppDrift ---------- */
+/* ---------- AppDrift: a store search, and one app that climbs it ---------- */
 
 function appdrift(a: PropAssets): Prop {
-  const group = new THREE.Group(), tilt = new THREE.Group(), sc = screen(a.screens.appdrift, 9.6, 0.5)
-  tilt.rotation.set(...BEATS[10].tilt)
-  sc.mesh.position.set(1.6, 1.4, -9); sc.mesh.rotation.set(0, -0.06, 0)
-  const colors = ['#ff5b3a', '#3a6bff', '#ffc531', '#19c39a', '#f04f9b', '#f4f4f0', '#8f5bff']
-  // the lines that climb highest carry an app each
-  const data = a.ranks(), best = Array.from({ length: ROWS }, (_, r) => ({ r, y: data[(r * a.cols + a.cols - 1) * 4 + 1] })).sort((x, y) => y.y - x.y)
-  const pick: number[] = []
-  for (const { r } of best) if (pick.length < 7 && pick.every(q => Math.abs(q - r) > 12)) pick.push(r)
-  const tile = box(1.05, 1.05, 0.24, 0.2, 5)
-  const apps = pick.map((r, i) => { const m = new THREE.Mesh(tile, gloss(colors[i], 0.25, 0.9)); tilt.add(m); return { m, r, lag: rnd(i + 3) * 0.16 } })
-  group.add(tilt, sc.mesh)
+  const group = new THREE.Group(), g = new THREE.Group(), { w, h, r, d } = PHONE
+  g.rotation.set(...BEATS[stop('appdrift')].tilt); group.add(g)
+  g.add(new THREE.Mesh(box(w, h, d, 0.24, 6), metal('#3b2d27', 0.3, 0.9)))
+  const glass = new THREE.Shape(), gx = w / 2 - 0.14, gy = h / 2 - 0.14, gr = r - 0.3
+  glass.moveTo(-gx + gr, -gy); glass.lineTo(gx - gr, -gy); glass.absarc(gx - gr, -gy + gr, gr, -Math.PI / 2, 0, false); glass.lineTo(gx, gy - gr); glass.absarc(gx - gr, gy - gr, gr, 0, Math.PI / 2, false)
+  glass.lineTo(-gx + gr, gy); glass.absarc(-gx + gr, gy - gr, gr, Math.PI / 2, Math.PI, false); glass.lineTo(-gx, -gy + gr); glass.absarc(-gx + gr, -gy + gr, gr, Math.PI, Math.PI * 1.5, false)
+  const front = new THREE.Mesh(new THREE.ShapeGeometry(glass, 12), new THREE.MeshBasicMaterial({ color: '#08080b' })); front.position.z = d / 2 + 0.01; g.add(front)
+  const field = label(print(900, 300, x => {
+    x.fillStyle = '#fff'; x.font = `750 82px ${SANS}`; x.textBaseline = 'middle'; x.fillText('Search', 8, 62)
+    x.fillStyle = '#25262d'; x.beginPath(); x.roundRect(0, 138, 900, 140, 42); x.fill()
+    x.strokeStyle = '#9a9ca6'; x.lineWidth = 11; x.beginPath(); x.arc(74, 202, 27, 0, 7); x.moveTo(94, 222); x.lineTo(116, 244); x.stroke()
+    x.fillStyle = '#f3f3f5'; x.font = `600 62px ${SANS}`; x.fillText('habit tracker', 150, 212)
+  }), 4.5, 1.5, 0.82); field.position.set(0, h / 2 - 1.35, d / 2 + 0.03); g.add(field)
+  const SLOT = 1.42, top = h / 2 - 3.05, slotY = (n: number) => top - (n - 1) * SLOT
+  for (let n = 1; n <= 5; n++) { const m = label(print(128, 128, x => { x.fillStyle = '#c9cad2'; x.font = `800 84px ${WIDE}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(n), 64, 70) }), 0.62, 0.62, 0.75); m.position.set(-w / 2 + 0.56, slotY(n), d / 2 + 0.03); g.add(m) }
+  const row = (icon: string, mark: (x: CanvasRenderingContext2D) => void, name: string | null, back: string, ink: string) => {
+    const m = new THREE.Group(), slab = new THREE.Mesh(box(3.95, 1.2, 0.16, 0.07, 4), gloss(back, 0.4, 0.55)), f = label(print(1000, 300, x => {
+      x.fillStyle = icon; x.beginPath(); x.roundRect(40, 50, 200, 200, 48); x.fill(); x.save(); x.translate(140, 150); x.fillStyle = x.strokeStyle = '#fff'; x.lineWidth = 20; x.lineCap = x.lineJoin = 'round'; mark(x); x.restore()
+      x.fillStyle = ink; x.textBaseline = 'middle'
+      if (name) { x.font = `800 92px ${WIDE}`; x.fillText(name, 286, 120); x.font = `600 50px ${SANS}`; x.fillText('Habit tracker', 290, 204) }
+      else { x.globalAlpha = 0.55; x.beginPath(); x.roundRect(290, 92, 330, 40, 20); x.fill(); x.globalAlpha = 0.28; x.beginPath(); x.roundRect(290, 168, 230, 30, 15); x.fill(); x.globalAlpha = 1; x.fillStyle = '#31333d'; x.beginPath(); x.roundRect(760, 100, 190, 100, 50); x.fill(); x.fillStyle = '#8fb4ff'; x.font = `700 52px ${SANS}`; x.textAlign = 'center'; x.fillText('Get', 855, 153) }
+    }), 3.95, 1.185, name ? 1 : 0.8); f.position.z = 0.085; m.add(slab, f); g.add(m); return m
+  }
+  const line = (pts: number[][]) => (x: CanvasRenderingContext2D) => { x.beginPath(); pts.forEach(([u, v], i) => (i ? x.lineTo(u, v) : x.moveTo(u, v))); x.stroke() }, dot = (x: CanvasRenderingContext2D) => { x.beginPath(); x.arc(0, 0, 50, 0, 7); x.stroke(); x.beginPath(); x.arc(0, 0, 14, 0, 7); x.fill() }
+  const others = [row('#3a6bff', line([[-46, 4], [-12, 38], [48, -34]]), null, '#15161c', '#fff'), row('#19a982', dot, null, '#15161c', '#fff'), row('#8f5bff', x => { line([[-44, 40], [-44, 6]])(x); line([[0, 40], [0, -18]])(x); line([[44, 40], [44, -42]])(x) }, null, '#15161c', '#fff'), row('#e0468f', line([[0, -50], [0, 0], [38, 24]]), null, '#15161c', '#fff')]
+  const mine = row('#1c0d06', line([[-48, 34], [-12, -4], [12, 18], [48, -36]]), 'Your app', '#ff8a5c', '#1c0d06')
+  // the rank again, as large as the phone allows
+  const digits = letters(new Font(a.glyphs.year), '12345', 3.7, 0.6, capped(new THREE.MeshStandardMaterial({ color: '#ff8a5c', metalness: 0.15, roughness: 0.5, envMapIntensity: 0.45 }), 0.75)).items.map(i => i.mesh), big = new THREE.Group()
+  digits.forEach(m => big.add(m)); g.add(big)
   return {
     group,
-    update({ p, vis, t }) {
-      for (const { m, r, lag } of apps) {
-        // scrolling is what moves them up
-        const f = clamp01(mix(0.05, 0.95, ease(clamp01((p + 0.32 - lag) / 0.62)))) * (a.cols - 1), c = Math.floor(f), k = (r * a.cols + Math.min(c, a.cols - 2)) * 4, w = f - c
-        m.position.set(mix(data[k], data[k + 4], w), mix(data[k + 1], data[k + 5], w) + 0.1, data[k + 2])
-        m.rotation.set(Math.sin(t * 0.7 + r) * 0.16, 0.35 + Math.sin(t * 0.5 + r) * 0.25, Math.sin(t * 0.6 + r * 2) * 0.07); m.scale.setScalar(Math.max(0.001, ease(clamp01(vis * 1.4 - lag))))
-      }
-      sc.u.open.value = smooth(0.35, 1, vis); sc.mesh.position.y = 1.4 + p * 0.5
+    update({ p, vis, t, aspect }) {
+      const e = ease(vis), q = 5 - 4 * ease(clamp01((p - 0.06) / 0.36)), z = d / 2 + 0.16, tall = aspect < 1
+      g.position.y = (1 - e) * -9; g.rotation.y = BEATS[stop('appdrift')].tilt[1] + (1 - e) * 2.6 + Math.sin(t * 0.5) * 0.03
+      const moving = Math.sin(Math.PI * clamp01((5 - q) / 4))
+      mine.position.set(0.44, slotY(q), z + 0.55 + moving * 0.9); mine.scale.setScalar(1.1 + moving * 0.08); mine.rotation.set(moving * 0.12, -moving * 0.1, 0)
+      // whoever is passed moves one place down
+      others.forEach((m, i) => { const k = smooth(i + 1.95, i + 1.05, q); m.position.set(0.44, slotY(i + 1 + k), z - Math.sin(Math.PI * k) * 0.06); m.scale.setScalar(1 - Math.sin(Math.PI * k) * 0.05) })
+      big.position.set(tall ? 4.1 : 4.9, tall ? -4.2 : -1.3, tall ? 0.6 : -0.4); big.scale.setScalar((tall ? 0.66 : 1) * Math.max(e, 0.001))
+      digits.forEach((m, i) => { const away = q - (i + 1), k = clamp01(1 - Math.abs(away) * 1.7); m.visible = k > 0.01; m.position.set(0, away * -2.6, 0); m.rotation.x = away * 2; m.scale.setScalar(Math.max(k, 0.001)) })
     },
   }
 }
 
-/* ---------- 11: TomeScout ---------- */
+/* ---------- TomeScout ---------- */
 
 function tomescout(a: PropAssets): Prop {
   const group = new THREE.Group(), tilt = new THREE.Group(), sc = screen(a.screens.tomescout, 9.4, 0.48)
-  tilt.rotation.set(...BEATS[11].tilt)
+  tilt.rotation.set(...BEATS[stop('tomescout')].tilt)
   sc.mesh.position.set(-0.6, 2.6, -9.5); sc.mesh.rotation.set(-0.24, 0.12, 0)
   const cloth = gloss('#1c39c8', 0.5, 0.7), paper = new THREE.MeshStandardMaterial({ color: '#11131c', roughness: 0.75, envMapIntensity: 0.5 })
   const halves = [-1, 1].map(s => {
@@ -383,7 +530,7 @@ function tomescout(a: PropAssets): Prop {
   return { group, update({ p, vis }) { const e = ease(vis); halves.forEach(({ h, s }) => { h.rotation.z = s * (1 - e) * 1.5 }); tilt.scale.setScalar(Math.max(e, 0.001)); sc.u.open.value = smooth(0.35, 1, vis); sc.mesh.position.y = 2.6 + p * 0.5 } }
 }
 
-/* ---------- 12: pullup ---------- */
+/* ---------- pullup ---------- */
 
 function pullup(a: PropAssets): Prop {
   const group = new THREE.Group(), sc = screen(a.screens.pullup, 12.5, 1.0)
@@ -440,7 +587,7 @@ function pullup(a: PropAssets): Prop {
   }
 }
 
-/* ---------- 13: skills, a pile you can push around ---------- */
+/* ---------- skills, a pile you can push around ---------- */
 
 function skills(a: PropAssets): Prop {
   const group = new THREE.Group(), copies = a.small ? 1 : 2, r = a.small ? 1.02 : 0.98
@@ -487,8 +634,9 @@ function skills(a: PropAssets): Prop {
 }
 
 export function buildProps(a: PropAssets, spin: (k: number) => THREE.Quaternion): Map<number, () => Prop> {
-  return new Map<number, () => Prop>([
-    [0, () => hero(a)], [2, globe], [4, () => rfid(a)], [5, () => web3(a, spin)], [6, () => broadband(a, spin)], [7, () => backend(a, spin)],
-    [8, () => monody(a)], [9, () => marji(a)], [10, () => appdrift(a)], [11, () => tomescout(a)], [12, () => pullup(a)], [13, () => skills(a)],
-  ])
+  const at: Record<string, () => Prop> = {
+    top: () => hero(a), about: globe, work: () => rfid(a), web3: () => web3(a, spin), vodafone: () => broadband(a, spin), altogic: () => backend(a, spin),
+    crowdpass, caesars: () => caesars(a), projects: () => monody(a), marji: () => marji(a), appdrift: () => appdrift(a), tomescout: () => tomescout(a), pullup: () => pullup(a), skills: () => skills(a),
+  }
+  return new Map(Object.entries(at).map(([id, make]) => [stop(id), make]))
 }
